@@ -7,8 +7,10 @@ Each release includes checksums, detached signatures, and both installed
 package lists.
 
 The assembly sources here come from Vinix revision
-`b62f6117e65312e709f53c4edff77992937735a7`. Both builders use the same ports
-revision and assemble from the installed kernel and Limine packages.
+`b62f6117e65312e709f53c4edff77992937735a7`, with the installed boot-slot
+template from `f9f50c8b6842aaa7bbc91b05f441aad3768c75e2`. Both builders use
+the same ports revision and assemble from the installed kernel and Limine
+packages.
 
 ## Run a build
 

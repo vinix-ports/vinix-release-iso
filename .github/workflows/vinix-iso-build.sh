@@ -59,6 +59,9 @@ if grep -E '^\./var/lib/vinix/repository/|\.pkg\.tar\.(zst|xz|gz)$' "$work/initr
   exit 1
 fi
 boot="$client/root/usr/lib/vinix/boot"
+[[ -x "$client/root/usr/libexec/vinix-boot-update" &&
+   -f "$client/root/usr/share/libalpm/hooks/90-vinix-boot-update.hook" ]] ||
+  { echo 'The selected kernel package has no installed-disk updater.' >&2; exit 1; }
 iso="$out/vinix-$image_arch.iso"
 export VINIX_LIMINE_DIR="$boot/limine"
 if [[ "$arch" == x86_64 ]]; then
@@ -71,9 +74,18 @@ else
     "$assembler/build-support/build-aarch64-iso.sh"
 fi
 xorriso -osirrox on -indev "$iso" \
-  -extract /boot/vinix "$work/iso-kernel" -extract "/EFI/BOOT/$firmware" "$work/iso-loader"
+  -extract /boot/vinix "$work/iso-kernel" -extract "/EFI/BOOT/$firmware" "$work/iso-loader" \
+  -extract /boot/install-disk.gz "$work/install-disk.gz"
 cmp "$work/iso-kernel" "$boot/vinix"
 cmp "$work/iso-loader" "$boot/limine/$firmware"
+
+gzip -dc -- "$work/install-disk.gz" > "$work/install-disk.raw"
+esp="$work/install-disk.raw@@2097152"
+mtype -i "$esp" ::/limine.conf > "$work/installed-limine.conf"
+grep -Fxq '# Vinix boot slots v1' "$work/installed-limine.conf"
+grep -Fxq 'default_entry: 1' "$work/installed-limine.conf"
+mcopy -i "$esp" ::/boot/vinix-a "$work/installed-kernel"
+cmp -n "$(stat -c '%s' "$boot/vinix")" "$boot/vinix" "$work/installed-kernel"
 
 {
   printf 'package\tversion\n'
