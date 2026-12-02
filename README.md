@@ -1,7 +1,7 @@
 # Vinix ISOs
 
 Download signed x86_64 and AArch64 install images from this repository's releases.
-This repository's [vinix-iso workflow](../../actions/workflows/vinix-iso.yml)
+The [vinix-iso workflow](https://github.com/vinix-ports/vinix-release-iso/actions/workflows/vinix-iso.yml)
 installs the binary desktop profile from the signed Vinix ports feed.
 Each release includes checksums, detached signatures, and both installed
 package lists.
