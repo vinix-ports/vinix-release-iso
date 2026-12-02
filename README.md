@@ -16,8 +16,15 @@ Open **Actions → vinix-iso → Run workflow** on `main`. Enter a tag such as
 `iso-2026-12-02`. A build with **publish** off uploads both ISOs as workflow
 artifacts.
 
-To publish, enable **publish** and supply the reviewed Markdown release notes
-in **whats_new**. Start with `## What's new since <previous tag>`, then group the
-changes under `###` headings. For the first release here, use the upstream
-baseline `iso-2026-11-28`. The publish job uses the `release-signing` environment
-and verifies every release asset before making the draft public.
+For publishing, save the reviewed Markdown to `whats-new.md`. Start with
+`## What's new since <previous tag>`, then group the changes under `###`
+headings. For the first release here, use the upstream baseline
+`iso-2026-11-28`.
+
+```sh
+gh workflow run vinix-iso.yml -R vinix-ports/vinix-release-iso --ref main \
+  -f tag=iso-2026-12-02 -F publish=true -F whats_new=@whats-new.md
+```
+
+The publish job uses the `release-signing` environment and verifies every
+release asset before making the draft public.
