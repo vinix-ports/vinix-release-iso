@@ -1,0 +1,150 @@
+name: vinix-iso
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: ISO release tag, such as iso-2026-12-02
+        required: true
+        type: string
+      publish:
+        description: Sign and publish both ISOs to vinix-ports/vinix-release-iso
+        default: false
+        type: boolean
+      whats_new:
+        description: Markdown release notes starting with What's new since the previous tag
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vinix-iso-${{ inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  VINIX_ISO_TAG: ${{ inputs.tag }}
+  VINIX_ISO_ASSEMBLER: ${{ github.sha }}
+  VINIX_ISO_REPO: vinix-ports/vinix-release-iso
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      ports_sha: ${{ steps.ports.outputs.sha }}
+    steps:
+      - name: Validate release inputs
+        env:
+          PUBLISH: ${{ inputs.publish }}
+          WHATS_NEW: ${{ inputs.whats_new }}
+        run: |
+          [[ "$VINIX_ISO_TAG" =~ ^iso-[0-9][a-zA-Z0-9._-]*$ ]]
+          if [[ "$PUBLISH" == true ]]; then
+            [[ "$GITHUB_REPOSITORY" == "$VINIX_ISO_REPO" && "$GITHUB_REF" == refs/heads/main ]]
+            [[ "$WHATS_NEW" == "## What's new since "* && "$WHATS_NEW" == *$'\n'* ]]
+          fi
+      - name: Pin the ports checkout for both builds
+        id: ports
+        run: |
+          sha=$(git ls-remote https://github.com/vinix-ports/vinix-ports.git refs/heads/main | cut -f1)
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          printf 'sha=%s\n' "$sha" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out the pinned ports tools and package selections
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: vinix-ports/vinix-ports
+          ref: ${{ needs.check.outputs.ports_sha }}
+          path: vinix-ports
+          persist-credentials: false
+
+      - name: Install host tools
+        run: |
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 update
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+            fakeroot libarchive-dev libgc-dev libgpgme-dev libseccomp-dev mtools xorriso zstd
+
+      - name: Fetch the signed host V and vpac binaries
+        id: host-tools
+        env:
+          TOOLCHAIN_KEY: ubuntu-24.04-host-tools-${{ matrix.arch }}-${{ hashFiles('vinix-ports/.github/workflows/host-tools-build.sh', 'vinix-ports/.github/workflows/busybox-sources.sh', 'vinix-ports/ports/vpac/*.patch') }}
+        working-directory: vinix-ports
+        run: GITHUB_WORKSPACE="$PWD" bash .github/workflows/restore-published-host-tools.sh "$TOOLCHAIN_KEY"
+
+      - name: Assemble the ISO from signed binary packages
+        working-directory: vinix-ports
+        env:
+          ARCH: ${{ matrix.arch }}
+          HOST_TOOLS_FOUND: ${{ steps.host-tools.outputs.found }}
+        run: |
+          [[ "$HOST_TOOLS_FOUND" == true ]] || { echo 'Signed host tools are missing.'; exit 1; }
+          bash "$GITHUB_WORKSPACE/.github/workflows/vinix-iso-build.sh" "$ARCH" "$GITHUB_WORKSPACE"
+
+      - name: Upload the checked ISO and build manifest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vinix-iso-${{ matrix.arch }}
+          path: ${{ runner.temp }}/iso-assets/
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    if: inputs.publish && github.repository == 'vinix-ports/vinix-release-iso' && github.ref == 'refs/heads/main'
+    needs: [check, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: release-signing
+    concurrency: vinix-iso-publish
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out the ports history and signing helper
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: vinix-ports/vinix-ports
+          ref: ${{ needs.check.outputs.ports_sha }}
+          path: vinix-ports
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vinix-iso-x86_64
+          path: ${{ runner.temp }}/iso-download/x86_64
+          digest-mismatch: error
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vinix-iso-aarch64
+          path: ${{ runner.temp }}/iso-download/aarch64
+          digest-mismatch: error
+
+      - name: Sign, verify, and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VINIX_PORTS_SHA: ${{ needs.check.outputs.ports_sha }}
+          WHATS_NEW: ${{ inputs.whats_new }}
+          VINIX_SIGNING_SUBKEY: ${{ secrets.VINIX_SIGNING_SUBKEY }}
+          VINIX_SIGNING_PASSPHRASE: ${{ secrets.VINIX_SIGNING_PASSPHRASE }}
+        run: |
+          printf '%s\n' "$WHATS_NEW" > "$RUNNER_TEMP/whats-new.md"
+          unset WHATS_NEW
+          bash .github/workflows/vinix-iso-publish.sh "--whats-new=$RUNNER_TEMP/whats-new.md"
