@@ -1,11 +1,23 @@
 # Vinix ISOs
 
 Download signed x86_64 and AArch64 install images from this repository's releases.
-The `vinix-iso` workflow in [vinix-ports](https://github.com/vinix-ports/vinix-ports)
-assembles the images from the signed desktop packages. Each release includes
-checksums, detached signatures, and both installed package lists.
+This repository's [vinix-iso workflow](../../actions/workflows/vinix-iso.yml)
+installs the binary desktop profile from the signed Vinix ports feed.
+Each release includes checksums, detached signatures, and both installed
+package lists.
 
 The assembly sources here come from Vinix revision
-`b62f6117e65312e709f53c4edff77992937735a7`. The workflow pins this checkout
-and supplies the installed kernel and Limine files to the architecture-specific
-assemblers.
+`b62f6117e65312e709f53c4edff77992937735a7`. Both builders use the same ports
+revision and assemble from the installed kernel and Limine packages.
+
+## Run a build
+
+Open **Actions → vinix-iso → Run workflow** on `main`. Enter a tag such as
+`iso-2026-12-02`. A build with **publish** off uploads both ISOs as workflow
+artifacts.
+
+To publish, enable **publish** and supply the reviewed Markdown release notes
+in **whats_new**. Start with `## What's new since <previous tag>`, then group the
+changes under `###` headings. For the first release here, use the upstream
+baseline `iso-2026-11-28`. The publish job uses the `release-signing` environment
+and verifies every release asset before making the draft public.
