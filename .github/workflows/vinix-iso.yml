@@ -11,6 +11,13 @@ on:
         description: Sign and publish both ISOs to vinix-ports/vinix-release-iso
         default: false
         type: boolean
+      profile:
+        description: Desktop package profile
+        default: desktop
+        type: choice
+        options:
+          - desktop
+          - plasma
       whats_new:
         description: Markdown release notes starting with What's new since the previous tag
         type: string
@@ -26,6 +33,7 @@ env:
   VINIX_ISO_TAG: ${{ inputs.tag }}
   VINIX_ISO_ASSEMBLER: ${{ github.sha }}
   VINIX_ISO_REPO: vinix-ports/vinix-release-iso
+  VINIX_ISO_PROFILE: ${{ inputs.profile }}
 
 jobs:
   check:
@@ -40,6 +48,7 @@ jobs:
           WHATS_NEW: ${{ inputs.whats_new }}
         run: |
           [[ "$VINIX_ISO_TAG" =~ ^iso-[0-9][a-zA-Z0-9._-]*$ ]]
+          [[ "$VINIX_ISO_PROFILE" == desktop || "$VINIX_ISO_PROFILE" == plasma ]]
           if [[ "$PUBLISH" == true ]]; then
             [[ "$GITHUB_REPOSITORY" == "$VINIX_ISO_REPO" && "$GITHUB_REF" == refs/heads/main ]]
             [[ "$WHATS_NEW" == "## What's new since "* && "$WHATS_NEW" == *$'\n'* ]]
@@ -93,7 +102,12 @@ jobs:
           HOST_TOOLS_FOUND: ${{ steps.host-tools.outputs.found }}
         run: |
           [[ "$HOST_TOOLS_FOUND" == true ]] || { echo 'Signed host tools are missing.'; exit 1; }
-          bash "$GITHUB_WORKSPACE/.github/workflows/vinix-iso-build.sh" "$ARCH" "$GITHUB_WORKSPACE"
+          launcher="$RUNNER_TEMP/iso-launcher"
+          mkdir "$launcher"
+          tar --zstd -C "$launcher" -xf "$RUNNER_TEMP/host-tools/vinix-host-tools-ubuntu-24.04-$ARCH.tar.zst"
+          export PATH="$launcher/bin:$launcher/v:$PATH"
+          v -cc gcc -gc boehm -path "@vlib|$PWD" -o "$launcher/iso-build" "$GITHUB_WORKSPACE/tools/iso-build.v"
+          "$launcher/iso-build" "$ARCH" "$GITHUB_WORKSPACE" "$VINIX_ISO_PROFILE"
 
       - name: Upload the checked ISO and build manifest
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
