@@ -20,10 +20,11 @@ for pair in x86_64:amd64 aarch64:arm64; do
   (cd "$source" && cmp SHA256SUMS <(sha256sum -- "${assets[@]}"))
   grep -Fxq "ports_commit=$VINIX_PORTS_SHA" "$source/build-$image_arch.txt"
   grep -Fxq "assembler_commit=$VINIX_ISO_ASSEMBLER" "$source/build-$image_arch.txt"
+  grep -Fxq "profile=$VINIX_ISO_PROFILE" "$source/build-$image_arch.txt"
   for file in "${assets[@]}"; do cp -- "$source/$file" .; done
   files+=("${assets[@]}")
 done
-for package in vinix-release-desktop vinix-desktop vinix-kernel limine; do
+for package in "$VINIX_ISO_ROOT_PACKAGE" vinix-desktop vinix-kernel limine; do
   amd64=$(awk -F '\t' -v package="$package" '$1 == package {print $2}' packages-amd64.tsv)
   arm64=$(awk -F '\t' -v package="$package" '$1 == package {print $2}' packages-arm64.tsv)
   [[ -n "$amd64" && "$amd64" == "$arm64" ]]
