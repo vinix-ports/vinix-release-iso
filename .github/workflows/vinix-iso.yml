@@ -107,7 +107,7 @@ jobs:
           mkdir "$launcher"
           tar --zstd -C "$launcher" -xf "$RUNNER_TEMP/host-tools/vinix-host-tools-ubuntu-24.04-$ARCH.tar.zst"
           export PATH="$launcher/bin:$launcher/v:$PATH"
-          v -cc gcc -gc boehm -path "@vlib|$PWD" -o "$launcher/iso-build" "$GITHUB_WORKSPACE/tools/iso-build.v"
+          v -cc gcc -gc boehm -d use_bundled_libgc -path "@vlib|$PWD" -o "$launcher/iso-build" "$GITHUB_WORKSPACE/tools/iso-build.v"
           "$launcher/iso-build" "$ARCH" "$GITHUB_WORKSPACE" "$VINIX_ISO_PROFILE"
 
       - name: Upload the checked ISO and build manifest
